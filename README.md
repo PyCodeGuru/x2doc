@@ -22,6 +22,8 @@ cd /Users/paipai_tm/Work/tools/x2doc && .venv/bin/x2doc 'https://mp.weixin.qq.co
 
 ## iPhone KittyLitter 一句话转换并发布
 
+使用「学习 + X 链接」时，personal-learning-os 的 learn.py 调用本仓库的 scripts/github_snapshot.py，将本地 index.md 及引用的图片打包。该步骤校验来源 ID、图片路径与摘要，保留原文链接。学习仓库负责发布到私有目录 knowledge/x/originals/，无需单独发布至 x2doc。串文范围以实际读取结果为准。
+
 在 iPhone 的 KittyLitter 中进入 Codex 对话，发送：
 
 ```text
