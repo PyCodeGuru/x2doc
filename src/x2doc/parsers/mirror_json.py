@@ -11,6 +11,7 @@ from x2doc.errors import RenderError
 from x2doc.models import (
     Author,
     CodeBlock,
+    DividerBlock,
     Document,
     HeadingBlock,
     ImageBlock,
@@ -54,6 +55,12 @@ def validate_fxtwitter_article(raw: dict[str, Any]) -> None:
         kind = str(value.get("type") or "UNKNOWN")
         data = value.get("data") if isinstance(value.get("data"), dict) else {}
         markdown = data.get("markdown")
+        if kind == "DIVIDER":
+            continue
+        if kind == "TWEET" and str(data.get("tweetId", "")).isdigit():
+            continue
+        if kind == "MEDIA" and data.get("mediaItems"):
+            continue
         if (
             kind != "MARKDOWN"
             or not isinstance(markdown, str)
@@ -78,7 +85,8 @@ def parse_fxtwitter_tweet(raw: dict[str, Any], source_url: str, fetched_at: date
     text = text if isinstance(text, str) else ""
     media = _fx_media(tweet)
     if article and isinstance(article.get("content"), dict):
-        blocks = _article_blocks(article["content"])
+        media = []
+        blocks = _article_blocks(article, media)
         title = _string(article.get("title"), "FxTwitter article.title")
         cover = _article_cover(article)
         if cover is not None:
@@ -143,7 +151,9 @@ def parse_vxtwitter_tweet(raw: dict[str, Any], source_url: str, fetched_at: date
     )
 
 
-def _article_blocks(content: dict[str, Any]) -> list[Any]:
+def _article_blocks(article: dict[str, Any], media: list[Media]) -> list[Any]:
+    content = article["content"]
+    photos = {str(m.get("media_id")): m for m in article.get("media_entities") or []}
     entities = {
         str(item.get("key")): item.get("value")
         for item in content.get("entityMap", [])
@@ -191,6 +201,17 @@ def _article_blocks(content: dict[str, Any]) -> list[Any]:
             key = str(ranges[0].get("key")) if ranges and isinstance(ranges[0], dict) else ""
             value = entities.get(key) if isinstance(entities.get(key), dict) else {}
             data = value.get("data") if isinstance(value.get("data"), dict) else {}
+            if value.get("type") == "DIVIDER":
+                output.append(DividerBlock())
+            elif value.get("type") == "TWEET":
+                output.append(ParagraphBlock(text=f"引用推文 https://x.com/i/web/status/{data['tweetId']}"))
+            elif value.get("type") == "MEDIA":
+                for ref in data["mediaItems"]:
+                    photo = _article_cover({"cover_media": photos.get(str(ref.get("mediaId")))})
+                    if not photo or not photo.original_url.startswith("https://pbs.twimg.com/"):
+                        raise RenderError("文章内嵌图片缺失或来源不支持")
+                    media.append(photo)
+                    output.append(ImageBlock(media_id=photo.id))
             markdown = data.get("markdown")
             if isinstance(markdown, str):
                 match = _FENCE.match(markdown.strip())
